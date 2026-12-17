@@ -4,10 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'main.cpp'
-      - 'setup_tools.ps1'
+      - 'rust/**'
       - '.github/workflows/build-windows.yml'
-      - 'README.md'
   workflow_dispatch:
 
 concurrency:
@@ -24,50 +22,73 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v5
-      - name: Prepare MSVC compiler
-        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          arch: x64
-      - name: Download and verify official scrcpy runtime
-        shell: pwsh
-        run: .\setup_tools.ps1
-      - name: Build native C++ Windows application
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build Rust GUI for Windows x64
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Path .\build -Force | Out-Null
-          cl /nologo /std:c++17 /EHsc /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /Fe:build\ScrcpyStudio.exe main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comctl32.lib uxtheme.lib shell32.lib
-          if ($LASTEXITCODE -ne 0) { throw "MSVC compilation failed with exit code $LASTEXITCODE" }
-          if (-not (Test-Path .\build\ScrcpyStudio.exe)) { throw 'ScrcpyStudio.exe was not produced.' }
-          Copy-Item .\tools\* .\build\ -Force
-          Compress-Archive -Path .\build\* -DestinationPath .\ScrcpyStudio-win-x64.zip -Force
-          $size = (Get-Item .\ScrcpyStudio-win-x64.zip).Length
-          Write-Host "Native C++ app + official scrcpy runtime package size: $([math]::Round($size / 1MB, 2)) MB"
+          cargo build --release --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "Cargo build failed with exit code $LASTEXITCODE" }
+          $exe = "rust/target/x86_64-pc-windows-msvc/release/scrcpy-studio.exe"
+          if (-not (Test-Path $exe)) { throw "Expected executable was not produced: $exe" }
+
+      - name: Package Windows x64 application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path package -Force | Out-Null
+          Copy-Item "rust/target/x86_64-pc-windows-msvc/release/scrcpy-studio.exe" "package/ScrcpyStudio.exe"
+          @"
+          ScrcpyStudio Rust GUI
+          Windows 10/11 x64
+          
+          On first launch, the app downloads the official scrcpy 5.1 runtime,
+          verifies its SHA-256, and extracts it under the current user's LocalAppData.
+          "@ | Set-Content -Path package/README-FIRST.txt -Encoding UTF8
+          Compress-Archive -Path package/* -DestinationPath ScrcpyStudio-win-x64.zip -Force
+          $size = (Get-Item ScrcpyStudio-win-x64.zip).Length
+          Write-Host "Rust GUI package size: $([math]::Round($size / 1MB, 2)) MB"
+
       - name: Publish GitHub release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: ScrcpyStudio Native C++ v2.0.${{ github.run_number }}
+          tag_name: v3.0.${{ github.run_number }}
+          name: ScrcpyStudio Rust v3.0.${{ github.run_number }}
           body: |
-            ScrcpyStudio native C++ desktop application for Windows x64.
-            No .NET, Java, Python, or Rust runtime is required. ZIP includes the app and verified official scrcpy/ADB runtime.
+            ScrcpyStudio Rust + egui desktop GUI for Windows x64.
+            
+            The app launches the official scrcpy engine and ADB tools. On first launch,
+            it downloads the official scrcpy 5.1 runtime and verifies its SHA-256.
+            The runtime is stored under the current user's LocalAppData so it can remain
+            inside a Sandboxie sandbox. Device access and network access depend on sandbox policy.
           files: ScrcpyStudio-win-x64.zip
           overwrite_files: true
           make_latest: true
-      - name: Keep the newest three releases and clean older tags/artifacts
+
+      - name: Keep newest three releases and clean older tags/artifacts
         if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $repo = $env:GITHUB_REPOSITORY
           $releases = @(gh api --paginate "repos/$repo/releases?per_page=100" | ConvertFrom-Json)
           $sorted = @($releases | Sort-Object { [datetime]$_.published_at } -Descending)
           foreach ($release in @($sorted | Select-Object -Skip 3)) {
             Write-Host "Removing old release $($release.tag_name)"
             gh api --method DELETE "repos/$repo/releases/$($release.id)"
-            if ($release.tag_name -match '^v') { gh api --method DELETE "repos/$repo/git/refs/tags/$($release.tag_name)" }
+            if ($release.tag_name -match '^v') {
+              gh api --method DELETE "repos/$repo/git/refs/tags/$($release.tag_name)"
+            }
           }
           $artifactIds = gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[].id'
-          foreach ($artifactId in $artifactIds) { if ($artifactId) { gh api --method DELETE "repos/$repo/actions/artifacts/$artifactId" } }
+          foreach ($artifactId in $artifactIds) {
+            if ($artifactId) { gh api --method DELETE "repos/$repo/actions/artifacts/$artifactId" }
+          }
