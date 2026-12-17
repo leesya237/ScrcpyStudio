@@ -24,7 +24,7 @@ No language runtime or framework installation is required. Keep adb.exe, scrcpy.
    ```powershell
    .\setup_tools.ps1
    mkdir build
-   cl /nologo /std:c++17 /EHsc /O2 /DUNICODE /D_UNICODE /WIN32_LEAN_AND_MEAN /Fe:build\ScrcpyStudio.exe main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comctl32.lib uxtheme.lib
+   cl /nologo /std:c++17 /EHsc /O2 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /Fe:build\ScrcpyStudio.exe main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comctl32.lib uxtheme.lib
    Copy-Item .\tools\* .\build\ -Force
    ```
 4. Run build\ScrcpyStudio.exe.
