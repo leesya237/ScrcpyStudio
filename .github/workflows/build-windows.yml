@@ -38,12 +38,18 @@ jobs:
       - name: Publish lightweight C# Windows application
         shell: pwsh
         run: |
-          dotnet publish .\ScrcpyStudio.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\publish
-          Copy-Item .\tools\* .\publish\ -Force
-          New-Item -ItemType Directory -Path .\package -Force | Out-Null
-          Copy-Item .\publish\* .\package\ -Recurse -Force
-          Compress-Archive -Path .\package\* -DestinationPath .\ScrcpyStudio-win-x64.zip -Force
-          $size = (Get-Item .\ScrcpyStudio-win-x64.zip).Length
+          $ErrorActionPreference = 'Stop'
+          $publishDir = Join-Path $PWD 'publish'
+          $packageDir = Join-Path $PWD 'package'
+          $zipPath = Join-Path $PWD 'ScrcpyStudio-win-x64.zip'
+          New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
+          dotnet publish .\ScrcpyStudio.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -o $publishDir
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
+          Copy-Item (Join-Path $PWD 'tools\*') $publishDir -Force
+          Copy-Item (Join-Path $publishDir '*') $packageDir -Recurse -Force
+          Compress-Archive -Path (Join-Path $packageDir '*') -DestinationPath $zipPath -Force
+          $size = (Get-Item $zipPath).Length
           Write-Host "C# app + official scrcpy runtime package size: $([math]::Round($size / 1MB, 2)) MB"
 
       - name: Publish GitHub release
