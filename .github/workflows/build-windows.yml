@@ -33,14 +33,6 @@ jobs:
           $size = (Get-Item ScrcpyStudio-win-x64.zip).Length
           Write-Host "Lightweight app package size: $([math]::Round($size / 1MB, 2)) MB"
 
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v5
-        with:
-          name: ScrcpyStudio-Rust-win-x64
-          path: ScrcpyStudio-win-x64.zip
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Publish GitHub release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
