@@ -53,6 +53,8 @@ struct StudioApp {
     mirror: Option<Child>,
     dark_mode: bool,
     connect_target: String,
+    pairing_target: String,
+    pairing_code: String,
 }
 
 impl StudioApp {
@@ -65,6 +67,7 @@ impl StudioApp {
             turn_screen_off: false, stay_awake: true, no_audio: false,
             auto_refresh: true, refresh_seconds: 10.0, last_refresh: 0.0, mirror: None,
             dark_mode: true, connect_target: String::new(),
+            pairing_target: String::new(), pairing_code: String::new(),
         };
         app.start_setup();
         app
@@ -128,15 +131,9 @@ impl StudioApp {
             return;
         }
         if device.needs_connect {
-            match hidden_command(dir.join("adb.exe"))
-                .args(["connect", &device.target])
-                .stdout(Stdio::piped()).stderr(Stdio::piped()).output() {
-                Ok(out) if out.status.success() => {}
-                Ok(out) => {
-                    self.status = format!("ADB connect failed: {}", String::from_utf8_lossy(&out.stdout));
-                    return;
-                }
-                Err(e) => { self.status = format!("ADB error: {e}"); return; }
+            if let Err(err) = adb_connect(dir, &device.target) {
+                self.status = format!("Wireless ADB connection failed: {err}");
+                return;
             }
         }
         let mut cmd = hidden_command(dir.join("scrcpy.exe"));
@@ -344,20 +341,41 @@ fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
                     ui.label(egui::RichText::new("USB devices are detected automatically. For wireless debugging, enter the connection address shown by Android.").weak());
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut app.connect_target).hint_text("IP address and port  ·  192.168.1.20:5555").desired_width(330.0));
+                        ui.add(egui::TextEdit::singleline(&mut app.connect_target).hint_text("Connect address · 192.168.1.20:port").desired_width(330.0));
                         if ui.button("＋  Connect").clicked() {
                             let target = app.connect_target.trim().to_string();
                             if target.is_empty() {
-                                app.status = "Enter the Android wireless debugging IP address and port.".into();
+                                app.status = "Enter the connect IP address and port from Android Wireless debugging.".into();
                             } else if let Some(dir) = app.runtime.clone() {
-                                let result = hidden_command(dir.join("adb.exe")).args(["connect", &target]).output();
-                                app.status = match result {
-                                    Ok(out) => format!("ADB: {}", String::from_utf8_lossy(&out.stdout).trim()),
-                                    Err(e) => format!("ADB connection failed: {e}"),
+                                app.status = match adb_connect(&dir, &target) {
+                                    Ok(message) => format!("ADB: {message}"),
+                                    Err(err) => format!("ADB connection failed: {err}"),
                                 };
                                 app.refresh();
                             }
                         }
+                    });
+                    ui.add_space(8.0);
+                    ui.collapsing("Pair a new Android 11+ wireless device", |ui| {
+                        ui.label(egui::RichText::new("Use the separate IP:PAIRING-PORT and 6-digit code shown by Developer options → Wireless debugging → Pair device with pairing code.").weak());
+                        ui.horizontal(|ui| {
+                            ui.add(egui::TextEdit::singleline(&mut app.pairing_target).hint_text("Pairing address · 192.168.1.20:37123").desired_width(250.0));
+                            ui.add(egui::TextEdit::singleline(&mut app.pairing_code).hint_text("Pairing code").desired_width(115.0));
+                            if ui.button("Pair").clicked() {
+                                let target = app.pairing_target.trim().to_string();
+                                let code = app.pairing_code.trim().to_string();
+                                if target.is_empty() || code.is_empty() {
+                                    app.status = "Enter both the pairing address and pairing code.".into();
+                                } else if let Some(dir) = app.runtime.clone() {
+                                    app.status = match adb_pair(&dir, &target, &code) {
+                                        Ok(message) => format!("Pairing successful: {message}. Now enter the separate connect address above."),
+                                        Err(err) => format!("ADB pairing failed: {err}"),
+                                    };
+                                    app.pairing_code.clear();
+                                    app.refresh();
+                                }
+                            }
+                        });
                     });
                     ui.add_space(12.0);
                     if app.devices.is_empty() {
@@ -537,9 +555,65 @@ fn ensure_runtime() -> Result<PathBuf, Box<dyn std::error::Error + Send + Sync>>
     find_tool_dir(&root).ok_or_else(|| "Verified archive did not contain the required scrcpy files".into())
 }
 
+fn adb_output(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let output = hidden_command(dir.join("adb.exe"))
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Could not start bundled adb.exe: {e}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let combined = [stdout, stderr].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+    if !output.status.success() {
+        return Err(if combined.is_empty() {
+            format!("adb {:?} exited with {}", args, output.status)
+        } else { combined });
+    }
+    Ok(combined)
+}
+
+fn adb_connect(dir: &Path, target: &str) -> Result<String, String> {
+    if !target.contains(':') || target.starts_with(':') || target.ends_with(':') {
+        return Err("Use the full IP address and port, for example 192.168.1.20:5555.".into());
+    }
+    let _ = adb_output(dir, &["start-server"])?;
+    let message = adb_output(dir, &["connect", target])?;
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("failed to connect") || lower.contains("unable to connect") || lower.contains("cannot connect") {
+        return Err(message);
+    }
+    Ok(if message.is_empty() { format!("connected to {target}") } else { message })
+}
+
+fn adb_pair(dir: &Path, target: &str, code: &str) -> Result<String, String> {
+    if !target.contains(':') || target.starts_with(':') || target.ends_with(':') {
+        return Err("Use the pairing IP address and pairing port shown by Android.".into());
+    }
+    if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
+        return Err("The Android pairing code must contain 6 digits.".into());
+    }
+    let _ = adb_output(dir, &["start-server"])?;
+    let message = adb_output(dir, &["pair", target, code])?;
+    if !message.to_ascii_lowercase().contains("successfully paired") {
+        return Err(if message.is_empty() { "ADB did not confirm pairing. Check the code and pairing port.".into() } else { message });
+    }
+    Ok(message)
+}
+
 fn scan_devices(dir: &Path) -> Result<Vec<Device>, String> {
-    let output = hidden_command(dir.join("adb.exe")).args(["devices", "-l"]).output().map_err(|e| e.to_string())?;
+    let _ = adb_output(dir, &["start-server"])?;
+    let output = hidden_command(dir.join("adb.exe"))
+        .current_dir(dir)
+        .args(["devices", "-l"])
+        .output()
+        .map_err(|e| format!("Could not run adb devices: {e}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() {
+        let details = [stdout.trim(), stderr.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+        return Err(if details.is_empty() { format!("adb devices exited with {}", output.status) } else { details });
+    }
+
     let mut devices = Vec::new();
     for line in stdout.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -553,13 +627,20 @@ fn scan_devices(dir: &Path) -> Result<Vec<Device>, String> {
         devices.push(Device { model, target, mode: mode.into(), state, needs_connect: false });
     }
 
-    let mdns = hidden_command(dir.join("adb.exe")).args(["mdns", "services"]).output();
-    if let Ok(out) = mdns {
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
+    // mDNS discovery is best-effort: connected USB/Wi-Fi devices remain usable
+    // even when multicast discovery is blocked by the host or a Sandboxie policy.
+    if let Ok(mdns) = adb_output(dir, &["mdns", "services"]) {
+        for line in mdns.lines() {
             if line.contains("_adb-tls-connect._tcp") {
-                if let Some(target) = line.split_whitespace().find(|s| s.matches(':').count() == 1 && s.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false)) {
+                if let Some(target) = line.split_whitespace().find(|token| {
+                    let mut parts = token.split(':');
+                    let host = parts.next().unwrap_or("");
+                    let port = parts.next().unwrap_or("");
+                    !host.is_empty() && host.chars().all(|c| c.is_ascii_digit() || c == '.') &&
+                    !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) && parts.next().is_none()
+                }) {
                     if !devices.iter().any(|d| d.target == target) {
-                        devices.push(Device { model: "Wireless ADB".into(), target: target.into(), mode: "Wi-Fi (mDNS)".into(), state: "discoverable".into(), needs_connect: true });
+                        devices.push(Device { model: "Wireless ADB (available to connect)".into(), target: target.into(), mode: "Wi-Fi · mDNS".into(), state: "discoverable".into(), needs_connect: true });
                     }
                 }
             }
