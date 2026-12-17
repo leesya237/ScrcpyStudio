@@ -1,0 +1,74 @@
+name: Build ScrcpyStudio for Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Download and verify official scrcpy tools
+        shell: pwsh
+        run: |
+          $version = '5.1'
+          $url = "https://github.com/Genymobile/scrcpy/releases/download/v$version/scrcpy-win64-v$version.zip"
+          $expectedSha256 = 'c605b06a5875f54dcceecc499dcee0eca0e3102ecfacf738660c12dbcbdc78d4'
+          $archive = Join-Path $env:RUNNER_TEMP "scrcpy-win64-v$version.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "scrcpy-extract"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expectedSha256) { throw "scrcpy SHA-256 mismatch: $actual" }
+          if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $adb = Get-ChildItem -Path $extract -Filter adb.exe -Recurse | Select-Object -First 1
+          if (-not $adb) { throw 'adb.exe missing from verified scrcpy archive.' }
+          $source = $adb.Directory.FullName
+          foreach ($required in @('adb.exe', 'scrcpy.exe', 'scrcpy-server')) {
+            if (-not (Test-Path (Join-Path $source $required))) { throw "Required scrcpy file missing: $required" }
+          }
+          New-Item -ItemType Directory -Path tools -Force | Out-Null
+          Get-ChildItem -Path $source -File | Copy-Item -Destination tools -Force
+
+      - name: Restore and publish
+        run: dotnet publish ScrcpyStudio.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+
+      - name: Include scrcpy runtime files beside the app
+        shell: pwsh
+        run: |
+          Get-ChildItem tools -File | Copy-Item -Destination publish -Force
+          if (-not (Test-Path publish/ScrcpyStudio.exe)) { throw 'ScrcpyStudio.exe was not produced.' }
+
+      - name: Package application
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish/* -DestinationPath ScrcpyStudio-win-x64.zip -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScrcpyStudio-win-x64
+          path: |
+            publish/
+            ScrcpyStudio-win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach ZIP to tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ScrcpyStudio-win-x64.zip
