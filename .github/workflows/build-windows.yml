@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build:
@@ -47,3 +48,30 @@ jobs:
           files: ScrcpyStudio-win-x64.zip
           overwrite_files: true
           make_latest: true
+
+      - name: Clean up older releases and build artifacts
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $currentTag = "v1.1.${{ github.run_number }}"
+          $artifactIds = gh api --paginate "repos/$env:GITHUB_REPOSITORY/actions/artifacts" --jq '.artifacts[].id'
+          foreach ($artifactId in $artifactIds) {
+            if ($artifactId) {
+              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$artifactId"
+            }
+          }
+          $oldReleases = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name != `"$currentTag`") | .id"
+          foreach ($releaseId in $oldReleases) {
+            if ($releaseId) {
+              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/$releaseId"
+            }
+          }
+          $oldTags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq ".[] | select(.ref -ne `"refs/tags/$currentTag`") | .ref"
+          foreach ($tagRef in $oldTags) {
+            if ($tagRef) {
+              $encodedRef = [uri]::EscapeDataString($tagRef.Replace("refs/", ""))
+              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/git/refs/$encodedRef"
+            }
+          }
