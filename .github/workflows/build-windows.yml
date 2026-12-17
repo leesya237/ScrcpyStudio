@@ -71,7 +71,6 @@ jobs:
           $oldTags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq ".[] | select(.ref -ne `"refs/tags/$currentTag`") | .ref"
           foreach ($tagRef in $oldTags) {
             if ($tagRef) {
-              $encodedRef = [uri]::EscapeDataString($tagRef.Replace("refs/", ""))
-              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/git/refs/$encodedRef"
+              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/git/$tagRef"
             }
           }
