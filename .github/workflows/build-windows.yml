@@ -1,4 +1,4 @@
-name: Build ScrcpyStudio for Windows
+name: Build ScrcpyStudio Rust for Windows
 
 on:
   push:
@@ -16,51 +16,27 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v5
 
-      - name: Set up .NET 8
-        uses: actions/setup-dotnet@v5
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          dotnet-version: 8.0.x
+          targets: x86_64-pc-windows-msvc
 
-      - name: Download and verify official scrcpy tools
-        shell: pwsh
-        run: |
-          $version = '5.1'
-          $url = "https://github.com/Genymobile/scrcpy/releases/download/v$version/scrcpy-win64-v$version.zip"
-          $expectedSha256 = 'c605b06a5875f54dcceecc499dcee0eca0e3102ecfacf738660c12dbcbdc78d4'
-          $archive = Join-Path $env:RUNNER_TEMP "scrcpy-win64-v$version.zip"
-          $extract = Join-Path $env:RUNNER_TEMP "scrcpy-extract"
-          Invoke-WebRequest -Uri $url -OutFile $archive
-          $actual = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actual -ne $expectedSha256) { throw "scrcpy SHA-256 mismatch: $actual" }
-          if (Test-Path $extract) { Remove-Item $extract -Recurse -Force }
-          Expand-Archive -Path $archive -DestinationPath $extract -Force
-          $adb = Get-ChildItem -Path $extract -Filter adb.exe -Recurse | Select-Object -First 1
-          if (-not $adb) { throw 'adb.exe missing from verified scrcpy archive.' }
-          $source = $adb.Directory.FullName
-          foreach ($required in @('adb.exe', 'scrcpy.exe', 'scrcpy-server')) {
-            if (-not (Test-Path (Join-Path $source $required))) { throw "Required scrcpy file missing: $required" }
-          }
-          New-Item -ItemType Directory -Path tools -Force | Out-Null
-          Get-ChildItem -Path $source -File | Copy-Item -Destination tools -Force
-
-      - name: Restore and publish
-        run: dotnet publish ScrcpyStudio.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
-
-      - name: Include scrcpy runtime files beside the app
-        shell: pwsh
-        run: |
-          Get-ChildItem tools -File | Copy-Item -Destination publish -Force
-          if (-not (Test-Path publish/ScrcpyStudio.exe)) { throw 'ScrcpyStudio.exe was not produced.' }
+      - name: Build lightweight Windows application
+        run: cargo build --release --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc
 
       - name: Package application
         shell: pwsh
         run: |
-          Compress-Archive -Path publish/* -DestinationPath ScrcpyStudio-win-x64.zip -Force
+          New-Item -ItemType Directory -Path package -Force | Out-Null
+          Copy-Item rust/target/x86_64-pc-windows-msvc/release/scrcpy-studio.exe package/ScrcpyStudio.exe
+          Compress-Archive -Path package/* -DestinationPath ScrcpyStudio-win-x64.zip -Force
+          $size = (Get-Item ScrcpyStudio-win-x64.zip).Length
+          Write-Host "Lightweight app package size: $([math]::Round($size / 1MB, 2)) MB"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v5
         with:
-          name: ScrcpyStudio-win-x64
+          name: ScrcpyStudio-Rust-win-x64
           path: ScrcpyStudio-win-x64.zip
           if-no-files-found: error
           retention-days: 30
@@ -69,12 +45,13 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: ScrcpyStudio v1.0.${{ github.run_number }}
+          tag_name: v1.1.${{ github.run_number }}
+          name: ScrcpyStudio Rust v1.1.${{ github.run_number }}
           body: |
-            Automated Windows x64 build of ScrcpyStudio.
-            
-            Includes the self-contained application and verified scrcpy/ADB runtime files.
+            Lightweight Rust edition of ScrcpyStudio for Windows x64.
+
+            The app downloads the official scrcpy runtime on first launch and verifies its SHA-256 before extraction.
+            Runtime files are not included in this small application ZIP.
           files: ScrcpyStudio-win-x64.zip
           overwrite_files: true
           make_latest: true
