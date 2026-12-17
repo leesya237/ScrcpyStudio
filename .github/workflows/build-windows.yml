@@ -69,10 +69,10 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: ScrcpyStudio v1.0.0
+          tag_name: v1.0.${{ github.run_number }}
+          name: ScrcpyStudio v1.0.${{ github.run_number }}
           body: |
-            First Windows x64 release of ScrcpyStudio.
+            Automated Windows x64 build of ScrcpyStudio.
             
             Includes the self-contained application and verified scrcpy/ADB runtime files.
           files: ScrcpyStudio-win-x64.zip
