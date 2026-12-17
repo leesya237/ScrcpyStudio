@@ -385,7 +385,7 @@ internal sealed class MainForm : Form
             _navButtons[page] = b;
             nav.Controls.Add(b);
         }
-        var sideFoot = L("ⓘ  v1.0.0\n     Powered by scrcpy", 9);
+        var sideFoot = L("ⓘ  v1.2.0\n     Powered by scrcpy", 9);
         sideFoot.Dock = DockStyle.Bottom; sideFoot.Height = 54; sideFoot.ForeColor = Color.SlateGray;
         _sidebar.Controls.Add(sideFoot); _sidebar.Controls.Add(nav); _sidebar.Controls.Add(brand);
 
@@ -517,7 +517,7 @@ internal sealed class MainForm : Form
 
         var about = (Panel)Surface("About scrcpy Studio", "A desktop interface for managing Android devices with ADB and scrcpy.");
         about.Height = 125;
-        var version = L("Version 1.0.0   ·   Powered by scrcpy", 10);
+        var version = L("Version 1.2.0   ·   Powered by scrcpy", 10);
         version.Location = new Point(24, 82); version.ForeColor = Color.SlateGray; about.Controls.Add(version);
         root.Controls.Add(about); root.Controls.Add(behavior); root.Controls.Add(appearance);
         return root;
