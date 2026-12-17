@@ -14,10 +14,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
 
@@ -58,7 +58,7 @@ jobs:
           Compress-Archive -Path publish/* -DestinationPath ScrcpyStudio-win-x64.zip -Force
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ScrcpyStudio-win-x64
           path: |
@@ -67,8 +67,16 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Attach ZIP to tagged release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v1.0.0
+          name: ScrcpyStudio v1.0.0
+          body: |
+            First Windows x64 release of ScrcpyStudio.
+            
+            Includes the self-contained application and verified scrcpy/ADB runtime files.
           files: ScrcpyStudio-win-x64.zip
+          overwrite_files: true
+          make_latest: true
