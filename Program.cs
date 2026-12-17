@@ -199,7 +199,6 @@ internal sealed class ScrcpyEngine : IDisposable
             WorkingDirectory = string.IsNullOrEmpty(binDir) ? _baseDir : binDir,
             UseShellExecute = false,
             CreateNoWindow = true,
-            EnableRaisingEvents = true
         };
 
         psi.ArgumentList.Add("-s");
