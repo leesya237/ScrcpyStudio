@@ -300,11 +300,11 @@ internal sealed class ScrcpyEngine : IDisposable
 internal sealed class MainForm : Form
 {
     private readonly ScrcpyEngine _engine = new();
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 5000 };
-    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 252, Padding = new Padding(18, 22, 16, 18) };
-    private readonly Panel _header = new() { Dock = DockStyle.Top, Height = 112, Padding = new Padding(34, 22, 30, 14) };
-    private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 64, Padding = new Padding(28, 8, 26, 8) };
-    private readonly Panel _content = new() { Dock = DockStyle.Fill, Padding = new Padding(30, 8, 28, 20), AutoScroll = true };
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 10000 };
+    private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 228, Padding = new Padding(16, 20, 14, 16) };
+    private readonly Panel _header = new() { Dock = DockStyle.Top, Height = 104, Padding = new Padding(30, 20, 26, 12) };
+    private readonly Panel _footer = new() { Dock = DockStyle.Bottom, Height = 58, Padding = new Padding(26, 7, 24, 7) };
+    private readonly Panel _content = new() { Dock = DockStyle.Fill, Padding = new Padding(28, 8, 26, 18), AutoScroll = true };
     private readonly Panel _pageHost = new() { Dock = DockStyle.Fill };
     private readonly Label _pageTitle = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 24f) };
     private readonly Label _pageSubtitle = new() { AutoSize = true, Font = new Font("Segoe UI", 11f) };
@@ -342,12 +342,14 @@ internal sealed class MainForm : Form
     {
         Text = "scrcpy Studio";
         ClientSize = new Size(1485, 850);
-        MinimumSize = new Size(1120, 760);
+        MinimumSize = new Size(1040, 700);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10f);
-        BackColor = Color.FromArgb(17, 25, 39);
+        BackColor = Color.FromArgb(24, 24, 27);
         DoubleBuffered = true;
         BuildShell();
+        _cboRefreshInterval.SelectedIndex = 2;
+        _timer.Interval = 10000;
         WireEvents();
         Navigate("Overview");
         ApplyTheme(true);
@@ -363,17 +365,17 @@ internal sealed class MainForm : Form
 
     private void BuildShell()
     {
-        var brand = new Panel { Dock = DockStyle.Top, Height = 205 };
+        var brand = new Panel { Dock = DockStyle.Top, Height = 184 };
         var logo = L("▶", 48, true); logo.ForeColor = Color.DodgerBlue; logo.Location = new Point(72, 8);
         var brandName = L("scrcpy Studio", 17, true); brandName.Location = new Point(24, 98);
         var tagline = L("MIRROR  ·  MANAGE  ·  CONTROL", 8, true); tagline.Location = new Point(8, 137); tagline.ForeColor = Color.SlateGray;
         brand.Controls.AddRange(new Control[] { logo, brandName, tagline });
-        var nav = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 260, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        var nav = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 236, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         foreach (string page in new[] { "Overview", "Devices", "Mirroring", "Settings" })
         {
             var b = new Button
             {
-                Text = PageIcon(page) + "   " + page, Tag = page, Width = 205, Height = 54,
+                Text = PageIcon(page) + "   " + page, Tag = page, Width = 188, Height = 48,
                 TextAlign = ContentAlignment.MiddleLeft, FlatStyle = FlatStyle.Flat,
                 Margin = new Padding(0, 4, 0, 4), Font = new Font("Segoe UI", 11f),
                 Cursor = Cursors.Hand, TabStop = false
@@ -427,7 +429,7 @@ internal sealed class MainForm : Form
         foreach (var pair in _navButtons)
         {
             bool active = pair.Key == page;
-            pair.Value.BackColor = active ? Color.FromArgb(18, 91, 190) : Color.Transparent;
+            pair.Value.BackColor = active ? Color.FromArgb(0, 103, 192) : Color.Transparent;
             pair.Value.ForeColor = active ? Color.White : (_dark ? Color.Gainsboro : Color.FromArgb(35, 45, 60));
         }
         Control view = page switch
@@ -439,15 +441,15 @@ internal sealed class MainForm : Form
         };
         view.Dock = DockStyle.Fill;
         _pageHost.Controls.Add(view);
-        ThemeTree(view, _dark ? Color.FromArgb(239, 244, 252) : Color.FromArgb(25, 35, 52),
-            _dark ? Color.FromArgb(42, 55, 77) : Color.FromArgb(247, 249, 252),
-            _dark ? Color.FromArgb(31, 43, 64) : Color.White);
+        ThemeTree(view, _dark ? Color.FromArgb(243, 243, 243) : Color.FromArgb(32, 32, 32),
+            _dark ? Color.FromArgb(50, 50, 54) : Color.FromArgb(250, 250, 250),
+            _dark ? Color.FromArgb(38, 38, 42) : Color.White);
         _pageHost.ResumeLayout();
     }
 
     private Control Surface(string title, string subtitle = "")
     {
-        var p = new Panel { Dock = DockStyle.Top, Height = 180, Padding = new Padding(22), Margin = new Padding(0, 0, 0, 16), BackColor = _dark ? Color.FromArgb(31, 43, 64) : Color.White };
+        var p = new Panel { Dock = DockStyle.Top, Height = 180, Padding = new Padding(22), Margin = new Padding(0, 0, 0, 16), BackColor = _dark ? Color.FromArgb(38, 38, 42) : Color.White };
         var h = L(title, 17, true); h.Location = new Point(22, 18); p.Controls.Add(h);
         if (!string.IsNullOrWhiteSpace(subtitle))
         {
@@ -558,14 +560,14 @@ internal sealed class MainForm : Form
     private Control CreateDeviceCard(DeviceEntry d)
     {
         var card = new Panel { Width = 520, Height = 170, Margin = new Padding(0, 0, 18, 16), Padding = new Padding(18), BackColor = _dark ? Color.FromArgb(31, 43, 64) : Color.White };
-        var phone = L("▯", 44, true); phone.ForeColor = Color.FromArgb(133, 174, 239); phone.Location = new Point(18, 28);
+        var phone = L("▯", 44, true); phone.ForeColor = Color.FromArgb(96, 165, 250); phone.Location = new Point(18, 28);
         var name = L(d.Model, 16, true); name.Location = new Point(100, 24);
         var mode = L(d.Mode + "   ·   " + d.Target, 9); mode.Location = new Point(102, 58); mode.ForeColor = Color.SlateGray;
         var state = L("●  " + (d.State == "device" ? "Connected" : d.State), 10, true);
         state.Location = new Point(102, 91);
         state.ForeColor = d.State == "device" ? Color.FromArgb(74, 201, 119) : Color.Orange;
         var mirror = new Button { Text = "▶  Mirror", Size = new Size(132, 44), Location = new Point(365, 100) };
-        StyleButton(mirror, Color.FromArgb(24, 112, 242), Color.White);
+        StyleButton(mirror, Color.FromArgb(0, 103, 192), Color.White);
         mirror.Enabled = d.State == "device" || d.NeedsConnect;
         mirror.Click += async (_, _) => await MirrorDeviceAsync(d);
         card.Controls.AddRange(new Control[] { phone, name, mode, state, mirror });
@@ -576,11 +578,11 @@ internal sealed class MainForm : Form
     private void ApplyTheme(bool dark)
     {
         _dark = dark;
-        Color bg = dark ? Color.FromArgb(17, 25, 39) : Color.FromArgb(244, 247, 251);
+        Color bg = dark ? Color.FromArgb(24, 24, 27) : Color.FromArgb(243, 243, 243);
         Color surface = dark ? Color.FromArgb(31, 43, 64) : Color.White;
         Color fg = dark ? Color.FromArgb(239, 244, 252) : Color.FromArgb(25, 35, 52);
         Color input = dark ? Color.FromArgb(42, 55, 77) : Color.FromArgb(247, 249, 252);
-        BackColor = bg; ForeColor = fg; _sidebar.BackColor = dark ? Color.FromArgb(20, 32, 51) : Color.FromArgb(232, 238, 247);
+        BackColor = bg; ForeColor = fg; _sidebar.BackColor = dark ? Color.FromArgb(29, 29, 32) : Color.FromArgb(235, 235, 235);
         _header.BackColor = bg; _content.BackColor = bg; _pageHost.BackColor = bg; _footer.BackColor = surface;
         _pageTitle.ForeColor = fg; _pageSubtitle.ForeColor = dark ? Color.SlateGray : Color.FromArgb(100, 116, 139);
         _cboTheme.BackColor = input; _cboTheme.ForeColor = fg;
@@ -605,7 +607,7 @@ internal sealed class MainForm : Form
         b.BackColor = back; b.ForeColor = fore; b.FlatStyle = FlatStyle.Flat;
         b.FlatAppearance.BorderSize = 0; b.Cursor = Cursors.Hand;
         b.Font = new Font("Segoe UI Semibold", 10f);
-        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(52, 75, 110);
+        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(70, 70, 74);
     }
 
     private void WireEvents()
@@ -613,7 +615,7 @@ internal sealed class MainForm : Form
         _cboTheme.SelectedIndexChanged += (_, _) => ApplyTheme(_cboTheme.SelectedIndex == 0);
         _btnRefresh.Click += async (_, _) => await RefreshDevicesAsync();
         _btnStop.Click += (_, _) => { _engine.Stop(); _btnStop.Enabled = false; SetStatus("Mirroring stopped."); };
-        _timer.Tick += async (_, _) => { if (!_busy && _chkAutoRefresh.Checked) await RefreshDevicesAsync(); };
+        _timer.Tick += async (_, _) => { if (!_busy && _chkAutoRefresh.Checked && WindowState != FormWindowState.Minimized) await RefreshDevicesAsync(); };
         _cboRefreshInterval.SelectedIndexChanged += (_, _) =>
         {
             int[] seconds = { 3, 5, 10, 30 };
@@ -650,11 +652,6 @@ internal sealed class MainForm : Form
             _devices.Clear(); _devices.AddRange(found);
             RenderDeviceCards();
             _deviceCount.Text = $"Connected devices ({_devices.Count})";
-            if (_currentPage == "Overview" || _currentPage == "Devices")
-            {
-                string page = _currentPage;
-                Navigate(page);
-            }
             SetStatus(_devices.Count == 0
                 ? "No devices found · Connect a phone or enable Wireless debugging"
                 : $"{_devices.Count} device(s) connected · ADB service ready");
