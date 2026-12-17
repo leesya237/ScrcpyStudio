@@ -454,6 +454,7 @@ fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
                     ui.label(format!("scrcpy version: {}", SCRCPY_VERSION));
                     ui.label(if app.runtime.is_some() { "Runtime status: verified and ready" } else { "Runtime status: preparing" });
                     ui.label(egui::RichText::new("Runtime files are downloaded separately and verified before use.").weak());
+                    ui.label(egui::RichText::new("Sandboxie: runtime stays in sandboxed LocalAppData; first-run setup needs network and write access.").weak());
                     ui.separator();
                     ui.heading("About ScrcpyStudio");
                     ui.label("A lightweight Rust desktop interface for Android screen mirroring.");
@@ -474,8 +475,12 @@ fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 }
 
 fn app_data_dir() -> Result<PathBuf, String> {
+    // Sandboxie normally virtualizes LOCALAPPDATA. Prefer that location so
+    // runtime downloads stay inside the active sandbox and are discarded with it.
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-        .ok_or_else(|| "Windows LOCALAPPDATA folder was not found".to_string())?;
+        .or_else(|| std::env::var_os("USERPROFILE")
+            .map(|profile| PathBuf::from(profile).join("AppData").join("Local")))
+        .ok_or_else(|| "Could not locate the Windows user AppData folder. Check the sandbox's environment settings.".to_string())?;
     Ok(base.join("ScrcpyStudio").join("runtime"))
 }
 
@@ -494,7 +499,10 @@ fn find_tool_dir(root: &Path) -> Option<PathBuf> {
 
 fn ensure_runtime() -> Result<PathBuf, Box<dyn std::error::Error + Send + Sync>> {
     let root = app_data_dir().map_err(|e| io::Error::new(io::ErrorKind::NotFound, e))?;
-    fs::create_dir_all(&root)?;
+    fs::create_dir_all(&root).map_err(|e| io::Error::new(
+        e.kind(),
+        format!("Cannot create runtime folder '{}'. If running in Sandboxie, allow writes to the sandboxed LocalAppData folder. Details: {e}", root.display()),
+    ))?;
     if let Some(dir) = find_tool_dir(&root) { return Ok(dir); }
 
     let archive_path = root.join(format!("scrcpy-{SCRCPY_VERSION}.zip"));
