@@ -520,7 +520,7 @@ fn ensure_runtime() -> Result<PathBuf, Box<dyn std::error::Error + Send + Sync>>
 }
 
 fn scan_devices(dir: &Path) -> Result<Vec<Device>, String> {
-    let output = Command::new(dir.join("adb.exe")).args(["devices", "-l"]).output().map_err(|e| e.to_string())?;
+    let output = hidden_command(dir.join("adb.exe")).args(["devices", "-l"]).output().map_err(|e| e.to_string())?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let mut devices = Vec::new();
     for line in stdout.lines() {
@@ -535,7 +535,7 @@ fn scan_devices(dir: &Path) -> Result<Vec<Device>, String> {
         devices.push(Device { model, target, mode: mode.into(), state, needs_connect: false });
     }
 
-    let mdns = Command::new(dir.join("adb.exe")).args(["mdns", "services"]).output();
+    let mdns = hidden_command(dir.join("adb.exe")).args(["mdns", "services"]).output();
     if let Ok(out) = mdns {
         for line in String::from_utf8_lossy(&out.stdout).lines() {
             if line.contains("_adb-tls-connect._tcp") {
