@@ -8,7 +8,7 @@
     <AssemblyName>ScrcpyStudio</AssemblyName>
     <RootNamespace>ScrcpyGui</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
+    <Version>1.2.0</Version>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <PublishReadyToRun>false</PublishReadyToRun>
