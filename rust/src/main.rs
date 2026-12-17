@@ -186,6 +186,16 @@ impl eframe::App for StudioApp {
     }
 }
 
+impl Drop for StudioApp {
+    fn drop(&mut self) {
+        // Ensure the scrcpy child process does not outlive the GUI.
+        if let Some(mut child) = self.mirror.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
     let mut visuals = if app.dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() };
     visuals.selection.bg_fill = egui::Color32::from_rgb(0, 103, 192);
