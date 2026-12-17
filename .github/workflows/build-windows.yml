@@ -4,11 +4,10 @@ on:
   push:
     branches: [main]
     paths:
-      - 'Program.cs'
-      - 'ScrcpyStudio.csproj'
-      - 'app.manifest'
+      - 'main.cpp'
       - 'setup_tools.ps1'
       - '.github/workflows/build-windows.yml'
+      - 'README.md'
   workflow_dispatch:
 
 concurrency:
@@ -25,48 +24,37 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v5
-
-      - name: Set up .NET 8
-        uses: actions/setup-dotnet@v5
+      - name: Prepare MSVC compiler
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          dotnet-version: 8.0.x
-
+          arch: x64
       - name: Download and verify official scrcpy runtime
         shell: pwsh
         run: .\setup_tools.ps1
-
-      - name: Publish lightweight C# Windows application
+      - name: Build native C++ Windows application
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $publishDir = Join-Path $PWD 'publish'
-          $packageDir = Join-Path $PWD 'package'
-          $zipPath = Join-Path $PWD 'ScrcpyStudio-win-x64.zip'
-          New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
-          New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
-          dotnet publish .\ScrcpyStudio.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -o $publishDir
-          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
-          Copy-Item (Join-Path $PWD 'tools\*') $publishDir -Force
-          Copy-Item (Join-Path $publishDir '*') $packageDir -Recurse -Force
-          Compress-Archive -Path (Join-Path $packageDir '*') -DestinationPath $zipPath -Force
-          $size = (Get-Item $zipPath).Length
-          Write-Host "C# app + official scrcpy runtime package size: $([math]::Round($size / 1MB, 2)) MB"
-
+          New-Item -ItemType Directory -Path .\build -Force | Out-Null
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /Fe:build\ScrcpyStudio.exe main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib comctl32.lib uxtheme.lib shell32.lib
+          if ($LASTEXITCODE -ne 0) { throw "MSVC compilation failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path .\build\ScrcpyStudio.exe)) { throw 'ScrcpyStudio.exe was not produced.' }
+          Copy-Item .\tools\* .\build\ -Force
+          Compress-Archive -Path .\build\* -DestinationPath .\ScrcpyStudio-win-x64.zip -Force
+          $size = (Get-Item .\ScrcpyStudio-win-x64.zip).Length
+          Write-Host "Native C++ app + official scrcpy runtime package size: $([math]::Round($size / 1MB, 2)) MB"
       - name: Publish GitHub release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.${{ github.run_number }}
-          name: ScrcpyStudio C# v1.2.${{ github.run_number }}
+          tag_name: v2.0.${{ github.run_number }}
+          name: ScrcpyStudio Native C++ v2.0.${{ github.run_number }}
           body: |
-            ScrcpyStudio C# desktop interface for Windows x64.
-
-            The official scrcpy engine and ADB provide device connection and mirroring.
-            The ZIP includes the app and verified official scrcpy runtime. Install the .NET 8 Desktop Runtime (x64) to run the lightweight framework-dependent app.
+            ScrcpyStudio native C++ desktop application for Windows x64.
+            No .NET, Java, Python, or Rust runtime is required. ZIP includes the app and verified official scrcpy/ADB runtime.
           files: ScrcpyStudio-win-x64.zip
           overwrite_files: true
           make_latest: true
-
       - name: Keep the newest three releases and clean older tags/artifacts
         if: github.ref == 'refs/heads/main'
         shell: pwsh
@@ -76,19 +64,10 @@ jobs:
           $repo = $env:GITHUB_REPOSITORY
           $releases = @(gh api --paginate "repos/$repo/releases?per_page=100" | ConvertFrom-Json)
           $sorted = @($releases | Sort-Object { [datetime]$_.published_at } -Descending)
-          $oldReleases = @($sorted | Select-Object -Skip 3)
-
-          foreach ($release in $oldReleases) {
+          foreach ($release in @($sorted | Select-Object -Skip 3)) {
             Write-Host "Removing old release $($release.tag_name)"
             gh api --method DELETE "repos/$repo/releases/$($release.id)"
-            if ($release.tag_name -match '^v') {
-              gh api --method DELETE "repos/$repo/git/refs/tags/$($release.tag_name)"
-            }
+            if ($release.tag_name -match '^v') { gh api --method DELETE "repos/$repo/git/refs/tags/$($release.tag_name)" }
           }
-
           $artifactIds = gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[].id'
-          foreach ($artifactId in $artifactIds) {
-            if ($artifactId) {
-              gh api --method DELETE "repos/$repo/actions/artifacts/$artifactId"
-            }
-          }
+          foreach ($artifactId in $artifactIds) { if ($artifactId) { gh api --method DELETE "repos/$repo/actions/artifacts/$artifactId" } }
