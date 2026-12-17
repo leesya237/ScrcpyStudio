@@ -38,3 +38,5 @@ To attach the ZIP to a GitHub Release, create and push a version tag such as `v1
 ## Third-party component
 
 Scrcpy and Android Debug Bridge (ADB) are distributed by their respective upstream projects. Review the [scrcpy license](https://github.com/Genymobile/scrcpy/blob/master/LICENSE) and upstream notices before redistributing builds.
+
+<!-- Release workflow: pushes to main build and publish v1.0.0 -->
