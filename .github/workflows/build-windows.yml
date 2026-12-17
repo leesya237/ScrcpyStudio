@@ -68,7 +68,7 @@ jobs:
               gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/$releaseId"
             }
           }
-          $oldTags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq ".[] | select(.ref -ne `"refs/tags/$currentTag`") | .ref"
+          $oldTags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq ".[] | select(.ref != `"refs/tags/$currentTag`") | .ref"
           foreach ($tagRef in $oldTags) {
             if ($tagRef) {
               gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/git/$tagRef"
