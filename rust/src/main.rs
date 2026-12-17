@@ -164,11 +164,12 @@ impl StudioApp {
 impl eframe::App for StudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll(ctx);
-        if let Some(child) = self.mirror.as_mut() {
-            if matches!(child.try_wait(), Ok(Some(_))) {
-                self.mirror = None;
-                self.status = "Mirroring session ended.".into();
-            }
+        let mirror_exited = self.mirror.as_mut()
+            .map(|child| matches!(child.try_wait(), Ok(Some(_))))
+            .unwrap_or(false);
+        if mirror_exited {
+            self.mirror = None;
+            self.status = "Mirroring session ended.".into();
         }
         let now = ctx.input(|i| i.time);
         if self.auto_refresh && !self.setup_busy && !self.scan_busy &&
@@ -287,19 +288,19 @@ fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
                     ui.add_space(18.0);
                     egui::Grid::new("mirror_settings").num_columns(2).spacing([30.0, 16.0]).show(ui, |ui| {
                         ui.label("Video bitrate");
-                        egui::ComboBox::from_id_salt("bitrate").selected_text(["8 Mbps", "16 Mbps", "24 Mbps", "32 Mbps"][app.bitrate]).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_source("bitrate").selected_text(["8 Mbps", "16 Mbps", "24 Mbps", "32 Mbps"][app.bitrate]).show_ui(ui, |ui| {
                             for (i, s) in ["8 Mbps", "16 Mbps", "24 Mbps", "32 Mbps"].iter().enumerate() { ui.selectable_value(&mut app.bitrate, i, *s); }
                         }); ui.end_row();
                         ui.label("Frame rate");
-                        egui::ComboBox::from_id_salt("fps").selected_text(["30 FPS", "60 FPS", "90 FPS", "120 FPS"][app.fps]).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_source("fps").selected_text(["30 FPS", "60 FPS", "90 FPS", "120 FPS"][app.fps]).show_ui(ui, |ui| {
                             for (i, s) in ["30 FPS", "60 FPS", "90 FPS", "120 FPS"].iter().enumerate() { ui.selectable_value(&mut app.fps, i, *s); }
                         }); ui.end_row();
                         ui.label("Resolution");
-                        egui::ComboBox::from_id_salt("resolution").selected_text(["Native", "1920 px", "1600 px", "1280 px", "1024 px"][app.resolution]).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_source("resolution").selected_text(["Native", "1920 px", "1600 px", "1280 px", "1024 px"][app.resolution]).show_ui(ui, |ui| {
                             for (i, s) in ["Native", "1920 px", "1600 px", "1280 px", "1024 px"].iter().enumerate() { ui.selectable_value(&mut app.resolution, i, *s); }
                         }); ui.end_row();
                         ui.label("Codec");
-                        egui::ComboBox::from_id_salt("codec").selected_text(["Auto", "H.264", "H.265"][app.codec]).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_source("codec").selected_text(["Auto", "H.264", "H.265"][app.codec]).show_ui(ui, |ui| {
                             for (i, s) in ["Auto", "H.264", "H.265"].iter().enumerate() { ui.selectable_value(&mut app.codec, i, *s); }
                         }); ui.end_row();
                     });
