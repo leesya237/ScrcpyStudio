@@ -1,15 +1,16 @@
-name: Build ScrcpyStudio Rust for Windows
+name: Build ScrcpyStudio for Windows
 
 on:
   push:
     branches: [main]
     paths:
-      - 'rust/**'
+      - 'Program.cs'
+      - 'ScrcpyStudio.csproj'
+      - 'app.manifest'
+      - 'setup_tools.ps1'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
-# Only one main-branch build/release may run at a time.
-# A newer push cancels an older in-progress build instead of creating duplicate releases.
 concurrency:
   group: scrcpystudio-main-release
   cancel-in-progress: true
@@ -25,61 +26,63 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v5
 
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v5
         with:
-          targets: x86_64-pc-windows-msvc
+          dotnet-version: 8.0.x
 
-      - name: Build lightweight Windows application
-        run: cargo build --release --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc
+      - name: Download and verify official scrcpy runtime
+        shell: pwsh
+        run: .\setup_tools.ps1
 
-      - name: Package application
+      - name: Publish lightweight C# Windows application
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path package -Force | Out-Null
-          Copy-Item rust/target/x86_64-pc-windows-msvc/release/scrcpy-studio.exe package/ScrcpyStudio.exe
-          Compress-Archive -Path package/* -DestinationPath ScrcpyStudio-win-x64.zip -Force
-          $size = (Get-Item ScrcpyStudio-win-x64.zip).Length
-          Write-Host "Lightweight app package size: $([math]::Round($size / 1MB, 2)) MB"
+          dotnet publish .\ScrcpyStudio.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\publish
+          Copy-Item .\tools\* .\publish\ -Force
+          New-Item -ItemType Directory -Path .\package -Force | Out-Null
+          Copy-Item .\publish\* .\package\ -Recurse -Force
+          Compress-Archive -Path .\package\* -DestinationPath .\ScrcpyStudio-win-x64.zip -Force
+          $size = (Get-Item .\ScrcpyStudio-win-x64.zip).Length
+          Write-Host "C# app + official scrcpy runtime package size: $([math]::Round($size / 1MB, 2)) MB"
 
       - name: Publish GitHub release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.${{ github.run_number }}
-          name: ScrcpyStudio Rust v1.1.${{ github.run_number }}
+          tag_name: v1.2.${{ github.run_number }}
+          name: ScrcpyStudio C# v1.2.${{ github.run_number }}
           body: |
-            Lightweight Rust edition of ScrcpyStudio for Windows x64.
+            ScrcpyStudio C# desktop interface for Windows x64.
 
-            The app downloads the official scrcpy runtime on first launch and verifies its SHA-256 before extraction.
-            Runtime files are not included in this small application ZIP.
-            Sandboxie-compatible testing is documented in the repository README.
+            The official scrcpy engine and ADB provide device connection and mirroring.
+            The ZIP includes the app and verified official scrcpy runtime. Install the .NET 8 Desktop Runtime (x64) to run the lightweight framework-dependent app.
           files: ScrcpyStudio-win-x64.zip
           overwrite_files: true
           make_latest: true
 
-      - name: Clean up older releases and build artifacts
+      - name: Keep the newest three releases and clean older tags/artifacts
         if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $currentTag = "v1.1.${{ github.run_number }}"
-          $artifactIds = gh api --paginate "repos/$env:GITHUB_REPOSITORY/actions/artifacts" --jq '.artifacts[].id'
+          $repo = $env:GITHUB_REPOSITORY
+          $releases = @(gh api --paginate "repos/$repo/releases?per_page=100" | ConvertFrom-Json)
+          $sorted = @($releases | Sort-Object { [datetime]$_.published_at } -Descending)
+          $oldReleases = @($sorted | Select-Object -Skip 3)
+
+          foreach ($release in $oldReleases) {
+            Write-Host "Removing old release $($release.tag_name)"
+            gh api --method DELETE "repos/$repo/releases/$($release.id)"
+            if ($release.tag_name -match '^v') {
+              gh api --method DELETE "repos/$repo/git/refs/tags/$($release.tag_name)"
+            }
+          }
+
+          $artifactIds = gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[].id'
           foreach ($artifactId in $artifactIds) {
             if ($artifactId) {
-              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$artifactId"
-            }
-          }
-          $oldReleases = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name != `"$currentTag`") | .id"
-          foreach ($releaseId in $oldReleases) {
-            if ($releaseId) {
-              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/releases/$releaseId"
-            }
-          }
-          $oldTags = gh api --paginate "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq ".[] | select(.ref != `"refs/tags/$currentTag`") | .ref"
-          foreach ($tagRef in $oldTags) {
-            if ($tagRef) {
-              gh api --method DELETE "repos/$env:GITHUB_REPOSITORY/git/$tagRef"
+              gh api --method DELETE "repos/$repo/actions/artifacts/$artifactId"
             }
           }
