@@ -61,9 +61,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: ScrcpyStudio-win-x64
-          path: |
-            publish/
-            ScrcpyStudio-win-x64.zip
+          path: ScrcpyStudio-win-x64.zip
           if-no-files-found: error
           retention-days: 30
 
