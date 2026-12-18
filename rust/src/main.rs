@@ -686,30 +686,65 @@ fn adb_output(dir: &Path, args: &[&str]) -> Result<String, String> {
     Ok(combined)
 }
 
+fn valid_adb_endpoint(target: &str) -> bool {
+    let target = target.trim();
+    if target.is_empty() || target.chars().any(char::is_whitespace) { return false; }
+
+    // Accept IPv4/hostname endpoints and bracketed IPv6 endpoints.
+    let (host, port) = if let Some(rest) = target.strip_prefix('[') {
+        let Some((host, suffix)) = rest.split_once(']') else { return false; };
+        let Some(port) = suffix.strip_prefix(':') else { return false; };
+        if host.parse::<std::net::Ipv6Addr>().is_err() { return false; }
+        (host, port)
+    } else {
+        let Some((host, port)) = target.rsplit_once(':') else { return false; };
+        if host.is_empty() || host.contains(':') { return false; }
+        (host, port)
+    };
+
+    !host.is_empty() && !host.starts_with('.') && !host.ends_with('.') &&
+        port.parse::<u16>().map(|p| p != 0).unwrap_or(false)
+}
+
 fn adb_connect(dir: &Path, target: &str) -> Result<String, String> {
-    if !target.contains(':') || target.starts_with(':') || target.ends_with(':') {
-        return Err("Use the full IP address and port, for example 192.168.1.20:5555.".into());
+    let target = target.trim();
+    if !valid_adb_endpoint(target) {
+        return Err("Enter the connect address and port shown under Android → Developer options → Wireless debugging (for example 192.168.1.20:37123). Do not use the pairing port.".into());
     }
     let _ = adb_output(dir, &["start-server"])?;
     let message = adb_output(dir, &["connect", target])?;
     let lower = message.to_ascii_lowercase();
-    if lower.contains("failed to connect") || lower.contains("unable to connect") || lower.contains("cannot connect") {
-        return Err(message);
+    if lower.contains("failed") || lower.contains("unable") || lower.contains("cannot connect") ||
+        lower.contains("connection refused") || lower.contains("no route to host") ||
+        lower.contains("timed out") || lower.contains("error:") {
+        return Err(format!("ADB could not connect to {target}: {message}\nCheck that the phone and PC are on the same network, Wireless debugging is enabled, and you used the current connect port."));
     }
-    Ok(if message.is_empty() { format!("connected to {target}") } else { message })
+    if lower.contains("connected to") || lower.contains("already connected to") {
+        return Ok(message);
+    }
+    Err(if message.is_empty() {
+        format!("ADB returned no confirmation for {target}. Refresh the device list and check the ADB diagnostics.")
+    } else {
+        format!("ADB did not confirm the connection: {message}")
+    })
 }
 
 fn adb_pair(dir: &Path, target: &str, code: &str) -> Result<String, String> {
-    if !target.contains(':') || target.starts_with(':') || target.ends_with(':') {
-        return Err("Use the pairing IP address and pairing port shown by Android.".into());
+    let target = target.trim();
+    if !valid_adb_endpoint(target) {
+        return Err("Enter the pairing IP address and pairing port shown in Android's 'Pair device with pairing code' screen. This is not the connect port.".into());
     }
     if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
-        return Err("The Android pairing code must contain 6 digits.".into());
+        return Err("The Android pairing code must contain exactly 6 digits.".into());
     }
     let _ = adb_output(dir, &["start-server"])?;
     let message = adb_output(dir, &["pair", target, code])?;
     if !message.to_ascii_lowercase().contains("successfully paired") {
-        return Err(if message.is_empty() { "ADB did not confirm pairing. Check the code and pairing port.".into() } else { message });
+        return Err(if message.is_empty() {
+            "ADB did not confirm pairing. The code may have expired, or the pairing port may have changed. Reopen 'Pair device with pairing code' on the phone and try again.".into()
+        } else {
+            format!("ADB pairing was not confirmed: {message}")
+        });
     }
     Ok(message)
 }
@@ -747,11 +782,7 @@ fn scan_devices(dir: &Path) -> Result<Vec<Device>, String> {
         for line in mdns.lines() {
             if line.contains("_adb-tls-connect._tcp") {
                 if let Some(target) = line.split_whitespace().find(|token| {
-                    let mut parts = token.split(':');
-                    let host = parts.next().unwrap_or("");
-                    let port = parts.next().unwrap_or("");
-                    !host.is_empty() && host.chars().all(|c| c.is_ascii_digit() || c == '.') &&
-                    !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) && parts.next().is_none()
+                    valid_adb_endpoint(token)
                 }) {
                     if !devices.iter().any(|d| d.target == target) {
                         devices.push(Device { model: "Wireless ADB (available to connect)".into(), target: target.into(), mode: "Wi-Fi · mDNS".into(), state: "discoverable".into(), needs_connect: true });
