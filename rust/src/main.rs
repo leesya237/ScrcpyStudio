@@ -55,25 +55,33 @@ struct StudioApp {
     connect_target: String,
     pairing_target: String,
     pairing_code: String,
+    install_prompt: bool,
 }
 
 impl StudioApp {
     fn new() -> Self {
         let (tx, rx) = mpsc::channel();
+        let runtime = find_existing_runtime();
+        let ready = runtime.is_some();
         let mut app = Self {
-            tx, rx, runtime: None, setup_busy: true, scan_busy: false,
-            devices: Vec::new(), status: "Preparing scrcpy runtime…".into(),
+            tx, rx, runtime, setup_busy: false, scan_busy: false,
+            devices: Vec::new(),
+            status: if ready { "Runtime verified · checking ADB…".into() } else { "Required scrcpy/ADB components need setup.".into() },
             page: 0, bitrate: 1, fps: 1, resolution: 0, codec: 0,
             turn_screen_off: false, stay_awake: true, no_audio: false,
             auto_refresh: true, refresh_seconds: 10.0, last_refresh: 0.0, mirror: None,
             dark_mode: true, connect_target: String::new(),
             pairing_target: String::new(), pairing_code: String::new(),
+            install_prompt: !ready,
         };
-        app.start_setup();
+        if ready { app.refresh(); }
         app
     }
 
     fn start_setup(&mut self) {
+        self.install_prompt = false;
+        self.setup_busy = true;
+        self.status = "Installing verified scrcpy runtime and ADB…".into();
         let tx = self.tx.clone();
         thread::spawn(move || {
             let result = ensure_runtime().map_err(|e| e.to_string());
@@ -194,6 +202,32 @@ impl Drop for StudioApp {
 }
 
 fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
+    if app.install_prompt {
+        egui::Window::new("Required components not found")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.set_width(390.0);
+                ui.label("ScrcpyStudio needs the scrcpy runtime, ADB and scrcpy-server files to connect to Android devices.");
+                ui.add_space(8.0);
+                let adb_found = find_executable_on_path("adb.exe").is_some();
+                let scrcpy_found = find_executable_on_path("scrcpy.exe").is_some();
+                ui.label(format!("ADB in PATH: {}", if adb_found { "Detected" } else { "Not found" }));
+                ui.label(format!("scrcpy in PATH: {}", if scrcpy_found { "Detected" } else { "Not found" }));
+                ui.label("A complete compatible runtime was not found. Install the verified official scrcpy package now? It includes ADB.");
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Install now").clicked() {
+                        app.start_setup();
+                    }
+                    if ui.button("Not now").clicked() {
+                        app.install_prompt = false;
+                        app.status = "Setup skipped · install scrcpy runtime and ADB to use device features.".into();
+                    }
+                });
+            });
+    }
     // Fluent glass palette: translucent fills + subtle borders, with no blur,
     // shaders, or per-frame image effects. This keeps rendering inexpensive.
     let mut visuals = if app.dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() };
@@ -575,6 +609,24 @@ fn find_tool_dir(root: &Path) -> Option<PathBuf> {
         }
     }
     None
+}
+
+fn find_executable_on_path(name: &str) -> Option<PathBuf> {
+    let paths = std::env::var_os("PATH")?;
+    for directory in std::env::split_paths(&paths) {
+        let candidate = directory.join(name);
+        if candidate.is_file() { return Some(candidate); }
+    }
+    None
+}
+
+fn find_existing_runtime() -> Option<PathBuf> {
+    if let Some(paths) = std::env::var_os("PATH") {
+        for directory in std::env::split_paths(&paths) {
+            if let Some(found) = find_tool_dir(&directory) { return Some(found); }
+        }
+    }
+    app_data_dir().ok().and_then(|root| find_tool_dir(&root))
 }
 
 fn ensure_runtime() -> Result<PathBuf, Box<dyn std::error::Error + Send + Sync>> {
