@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'rust/**'
+      - 'README.md'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
@@ -18,7 +19,12 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Build against two generations of Windows-hosted MSVC toolchains.
+        os: [windows-2022, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -38,6 +44,7 @@ jobs:
           if (-not (Test-Path $exe)) { throw "Expected executable was not produced: $exe" }
 
       - name: Package Windows x64 application
+        if: matrix.os == 'windows-latest'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -45,8 +52,8 @@ jobs:
           Copy-Item "rust/target/x86_64-pc-windows-msvc/release/scrcpy-studio.exe" "package/ScrcpyStudio.exe"
           @"
           ScrcpyStudio Rust GUI
-          Windows 10/11 x64
-          
+          Supported target: Windows 10 22H2 / Windows 11 x64
+
           On first launch, the app downloads the official scrcpy 5.1 runtime,
           verifies its SHA-256, and extracts it under the current user's LocalAppData.
           "@ | Set-Content -Path package/README-FIRST.txt -Encoding UTF8
@@ -55,24 +62,38 @@ jobs:
           Write-Host "Rust GUI package size: $([math]::Round($size / 1MB, 2)) MB"
 
       - name: Publish GitHub release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && matrix.os == 'windows-latest'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v3.0.${{ github.run_number }}
-          name: ScrcpyStudio Rust v3.0.${{ github.run_number }}
+          name: ScrcpyStudio v3.0.${{ github.run_number }} · Windows x64
           body: |
-            ScrcpyStudio Rust + egui desktop GUI for Windows x64.
-            
-            The app launches the official scrcpy engine and ADB tools. On first launch,
-            it downloads the official scrcpy 5.1 runtime and verifies its SHA-256.
-            The runtime is stored under the current user's LocalAppData so it can remain
-            inside a Sandboxie sandbox. Device access and network access depend on sandbox policy.
+            ## ScrcpyStudio — Windows Android mirroring
+
+            A lightweight Rust + egui desktop interface for the official scrcpy engine and Android Debug Bridge.
+
+            ### Highlights
+            - Fluent-inspired desktop interface with Home, Devices, Settings and About pages.
+            - USB discovery and Android Wireless debugging pairing/connection.
+            - Mirroring controls for bitrate, frame rate, resolution, codec, audio and screen behavior.
+            - First-run download of the official scrcpy 5.1 Windows x64 runtime with SHA-256 verification.
+            - Runtime stored in %LOCALAPPDATA%\\ScrcpyStudio\\runtime.
+
+            ### Windows compatibility
+            Built for **64-bit Windows 10 version 22H2 and Windows 11**. CI compiles on two Windows runner generations. Individual PC, driver, GPU and Android-device combinations are not all physically tested.
+
+            ### Install
+            1. Download ScrcpyStudio-win-x64.zip below.
+            2. Extract it and run ScrcpyStudio.exe.
+            3. Allow internet access on first launch so the verified scrcpy runtime can be installed.
+
+            ScrcpyStudio provides the GUI and process management; mirroring is performed by the official scrcpy project.
           files: ScrcpyStudio-win-x64.zip
           overwrite_files: true
           make_latest: true
 
       - name: Keep newest three releases and clean older tags/artifacts
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && matrix.os == 'windows-latest'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
