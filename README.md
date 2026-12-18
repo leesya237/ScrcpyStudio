@@ -53,13 +53,15 @@ ScrcpyStudio gives the official scrcpy engine a desktop GUI. It discovers Androi
 3. Extract the ZIP to a folder you can write to.
 4. Run **ScrcpyStudio.exe**.
 
-On first launch, ScrcpyStudio downloads the official **scrcpy 5.1 Windows x64** runtime, verifies its SHA-256 checksum, and extracts it to:
+On startup, ScrcpyStudio checks the Windows `PATH` and its local runtime folder for a complete scrcpy + ADB environment (including `scrcpy-server`). If the required components are missing, the app asks whether to install them.
+
+Choose **Install now** to download the official **scrcpy 5.1 Windows x64** package. ScrcpyStudio verifies its SHA-256 checksum before extracting the runtime to:
 
 ```text
 %LOCALAPPDATA%\ScrcpyStudio\runtime
 ```
 
-The release ZIP contains the ScrcpyStudio GUI executable; scrcpy and ADB are retrieved from the official upstream release at first launch. An internet connection is therefore required for initial runtime setup. Subsequent launches use the verified local runtime.
+The package includes both scrcpy and ADB, so a separate system-wide installation is not required. An internet connection is needed only when installing or refreshing the runtime.
 
 ## Compatibility
 
