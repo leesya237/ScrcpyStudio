@@ -92,6 +92,26 @@ jobs:
           overwrite_files: true
           make_latest: true
 
+      - name: Publish public download mirror
+        if: github.ref == 'refs/heads/main' && matrix.os == 'windows-latest'
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: leesya237/ScrcpyStudio-Website
+          token: ${{ secrets.WEBSITE_REPO_TOKEN }}
+          tag_name: v3.0.${{ github.run_number }}
+          name: ScrcpyStudio v3.0.${{ github.run_number }} · Windows x64
+          body: |
+            ## ScrcpyStudio — Windows x64 download
+
+            Public download mirror for ScrcpyStudio.
+            The application source code remains in a separate private repository.
+
+            Built for 64-bit Windows 10 version 22H2 and Windows 11.
+            Extract the ZIP and run ScrcpyStudio.exe. On first launch, the app can install the official scrcpy runtime.
+          files: ScrcpyStudio-win-x64.zip
+          overwrite_files: true
+          make_latest: true
+
       - name: Keep newest three releases and clean older tags/artifacts
         if: github.ref == 'refs/heads/main' && matrix.os == 'windows-latest'
         shell: pwsh
