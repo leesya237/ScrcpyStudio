@@ -261,16 +261,16 @@ fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
         ui.add_space(30.0);
         ui.label(egui::RichText::new("WORKSPACE").weak().size(10.0));
         ui.add_space(8.0);
-        for (i, label) in ["Overview", "Devices", "Mirroring", "Settings"].iter().enumerate() {
+        for (i, label) in ["Home", "Devices", "Settings", "About"].iter().enumerate() {
             let selected = app.page == i;
-            let button = egui::Button::new(egui::RichText::new(format!("{}    {}", ["⌂", "▣", "▤", "⚙"][i], label)).size(14.0))
+            let button = egui::Button::new(egui::RichText::new(format!("{}    {}", ["⌂", "▣", "⚙", "ⓘ"][i], label)).size(14.0))
                 .fill(if selected { egui::Color32::from_rgb(0, 103, 192) } else { egui::Color32::TRANSPARENT })
                 .min_size(egui::vec2(198.0, 42.0));
             if ui.add(button).clicked() { app.page = i; }
             ui.add_space(5.0);
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            ui.label(egui::RichText::new("Rust edition · v3.0").weak().size(10.0));
+            ui.label(egui::RichText::new("ScrcpyStudio · v3.0").weak().size(10.0));
             ui.label(egui::RichText::new("● Runtime status").color(egui::Color32::from_rgb(65, 190, 120)).size(10.0));
             ui.add_space(14.0);
         });
@@ -308,10 +308,10 @@ fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
         .show(ctx, |ui| {
         ui.add_space(14.0);
         let (title, subtitle) = match app.page {
-            0 => ("Welcome to ScrcpyStudio", "Your Android devices, connected and ready."),
+            0 => ("ScrcpyStudio", "Your Android devices, connected and ready."),
             1 => ("Device manager", "Manage USB and wireless Android connections."),
-            2 => ("Screen mirroring", "Tune quality and control your mirroring session."),
-            _ => ("Preferences", "Personalize your ScrcpyStudio experience."),
+            2 => ("Settings", "Configure mirroring quality and app preferences."),
+            _ => ("About ScrcpyStudio", "A lightweight desktop interface powered by official scrcpy."),
         };
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -328,61 +328,69 @@ fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
 
         match app.page {
             0 => {
-                ui.columns(3, |columns| {
-                    for (i, (label, value, note)) in [
-                        ("CONNECTED DEVICES", app.devices.len().to_string(), "USB + Wireless"),
-                        ("MIRROR SESSION", if app.mirror.is_some() { "Active".into() } else { "Idle".into() }, "Live session status"),
-                        ("SCRCPY RUNTIME", if app.runtime.is_some() { "Ready".into() } else { "Setting up".into() }, "Verified runtime"),
-                    ].iter().enumerate() {
-                        card(&mut columns[i], &mut |ui| {
-                            ui.label(egui::RichText::new(*label).weak().size(10.0));
-                            ui.add_space(6.0);
-                            ui.heading(egui::RichText::new(value).size(24.0).color(egui::Color32::from_rgb(0, 145, 230)));
-                            ui.label(egui::RichText::new(*note).weak().size(11.0));
-                        });
-                    }
-                });
-                ui.add_space(14.0);
                 card(ui, &mut |ui| {
-                    ui.horizontal(|ui| {
-                        ui.heading("Your devices");
-                        ui.label(egui::RichText::new(format!("{} detected", app.devices.len())).weak());
-                        if ui.button("Manage devices  →").clicked() { app.page = 1; }
-                    });
-                    ui.separator();
-                    if app.devices.is_empty() {
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(20.0);
-                            ui.label(egui::RichText::new("▯").size(42.0).color(egui::Color32::from_rgb(0, 120, 212)));
-                            ui.heading("No devices connected");
-                            ui.label(egui::RichText::new("Connect over USB or add a wireless debugging address.").weak());
-                            if ui.button("Open device manager").clicked() { app.page = 1; }
-                            ui.add_space(16.0);
-                        });
-                    } else {
-                        let devices = app.devices.clone();
-                        for device in devices {
-                            ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new("▣").size(23.0).color(egui::Color32::from_rgb(0, 120, 212)));
-                                ui.vertical(|ui| {
-                                    ui.label(egui::RichText::new(&device.model).strong());
-                                    ui.label(egui::RichText::new(format!("{} · {}", device.mode, device.target)).weak().size(11.0));
-                                });
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button("▶ Mirror").clicked() { app.start_mirror(&device); }
-                                });
-                            });
-                            ui.separator();
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(22.0);
+                        ui.label(egui::RichText::new("▣").size(54.0).color(egui::Color32::from_rgb(0, 145, 230)));
+                        ui.add_space(8.0);
+                        if app.devices.is_empty() {
+                            ui.heading(egui::RichText::new("No Device Connected").size(25.0));
+                            ui.label(egui::RichText::new("Connect an Android phone using USB or Wireless debugging to get started.").weak());
+                        } else {
+                            ui.heading(egui::RichText::new(format!("{} device(s) connected", app.devices.len())).size(25.0));
+                            ui.label(egui::RichText::new("Your Android device is ready to mirror.").weak());
                         }
-                    }
+                        ui.add_space(12.0);
+                        if app.devices.is_empty() {
+                            if ui.button("＋  Connect a device").clicked() { app.page = 1; }
+                        } else {
+                            let devices = app.devices.clone();
+                            for device in devices {
+                                if ui.button(format!("▶  Start mirroring · {}", device.model)).clicked() {
+                                    app.start_mirror(&device);
+                                }
+                            }
+                        }
+                        ui.add_space(18.0);
+                    });
+                });
+                ui.add_space(14.0);
+                ui.columns(3, |columns| {
+                    card(&mut columns[0], &mut |ui| {
+                        ui.label(egui::RichText::new("START").weak().size(10.0));
+                        ui.add_space(5.0);
+                        ui.heading("Mirror device");
+                        ui.label(egui::RichText::new("Launch the official scrcpy window.").weak().size(11.0));
+                        if ui.add_enabled(!app.devices.is_empty(), egui::Button::new("Start mirroring")).clicked() {
+                            if let Some(device) = app.devices.first().cloned() { app.start_mirror(&device); }
+                        }
+                    });
+                    card(&mut columns[1], &mut |ui| {
+                        ui.label(egui::RichText::new("PREFERENCES").weak().size(10.0));
+                        ui.add_space(5.0);
+                        ui.heading("Settings");
+                        ui.label(egui::RichText::new("Video quality and app preferences.").weak().size(11.0));
+                        if ui.button("Open settings").clicked() { app.page = 2; }
+                    });
+                    card(&mut columns[2], &mut |ui| {
+                        ui.label(egui::RichText::new("ACTIVITY").weak().size(10.0));
+                        ui.add_space(5.0);
+                        ui.heading("Logs & status");
+                        ui.label(egui::RichText::new("Latest runtime and device status.").weak().size(11.0));
+                        ui.label(egui::RichText::new(&app.status).weak().size(10.0));
+                    });
                 });
                 ui.add_space(14.0);
                 card(ui, &mut |ui| {
-                    ui.heading("Quick actions");
+                    ui.heading("Quick Actions");
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("↻  Refresh devices").clicked() { app.refresh(); }
-                        if ui.button("▤  Mirroring settings").clicked() { app.page = 2; }
-                        if ui.button("⚙  Preferences").clicked() { app.page = 3; }
+                        if ui.button("▣  Device manager").clicked() { app.page = 1; }
+                        if ui.button("⚙  Settings").clicked() { app.page = 2; }
+                        if app.mirror.is_some() && ui.button("■  Stop mirroring").clicked() {
+                            if let Some(mut child) = app.mirror.take() { let _ = child.kill(); let _ = child.wait(); }
+                            app.status = "Mirroring stopped.".into();
+                        }
                     });
                 });
             }
