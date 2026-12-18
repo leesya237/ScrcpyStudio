@@ -194,21 +194,61 @@ impl Drop for StudioApp {
 }
 
 fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
+    // Fluent glass palette: translucent fills + subtle borders, with no blur,
+    // shaders, or per-frame image effects. This keeps rendering inexpensive.
     let mut visuals = if app.dark_mode { egui::Visuals::dark() } else { egui::Visuals::light() };
+    let accent = egui::Color32::from_rgb(0, 120, 212);
+    let glass_fill = if app.dark_mode {
+        egui::Color32::from_rgba_unmultiplied(38, 45, 58, 224)
+    } else {
+        egui::Color32::from_rgba_unmultiplied(255, 255, 255, 224)
+    };
+    let glass_border = if app.dark_mode {
+        egui::Color32::from_rgba_unmultiplied(180, 198, 220, 42)
+    } else {
+        egui::Color32::from_rgba_unmultiplied(80, 105, 130, 42)
+    };
     visuals.selection.bg_fill = egui::Color32::from_rgb(0, 103, 192);
-    visuals.window_fill = if app.dark_mode { egui::Color32::from_rgb(29, 29, 32) } else { egui::Color32::from_rgb(250, 250, 252) };
-    visuals.panel_fill = if app.dark_mode { egui::Color32::from_rgb(22, 22, 25) } else { egui::Color32::from_rgb(244, 246, 249) };
-    visuals.widgets.noninteractive.bg_fill = if app.dark_mode { egui::Color32::from_rgb(34, 34, 38) } else { egui::Color32::from_rgb(255, 255, 255) };
-    visuals.widgets.inactive.bg_fill = if app.dark_mode { egui::Color32::from_rgb(43, 43, 48) } else { egui::Color32::from_rgb(235, 239, 244) };
+    visuals.window_fill = if app.dark_mode {
+        egui::Color32::from_rgb(20, 24, 32)
+    } else {
+        egui::Color32::from_rgb(238, 243, 249)
+    };
+    visuals.panel_fill = if app.dark_mode {
+        egui::Color32::from_rgb(24, 29, 39)
+    } else {
+        egui::Color32::from_rgb(232, 239, 247)
+    };
+    visuals.widgets.noninteractive.bg_fill = glass_fill;
+    visuals.widgets.inactive.bg_fill = if app.dark_mode {
+        egui::Color32::from_rgba_unmultiplied(64, 74, 91, 190)
+    } else {
+        egui::Color32::from_rgba_unmultiplied(218, 229, 241, 210)
+    };
     visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(55, 91, 125);
-    visuals.widgets.active.bg_fill = egui::Color32::from_rgb(0, 103, 192);
+    visuals.widgets.active.bg_fill = accent;
+    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, glass_border);
+    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, glass_border);
     ctx.set_visuals(visuals);
+
     let card = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| {
-        egui::Frame::group(ui.style()).rounding(egui::Rounding::same(12.0))
-            .inner_margin(egui::Margin::same(16.0)).show(ui, |ui| add(ui));
+        egui::Frame::none()
+            .fill(glass_fill)
+            .stroke(egui::Stroke::new(1.0, glass_border))
+            .rounding(egui::Rounding::same(14.0))
+            .inner_margin(egui::Margin::same(16.0))
+            .show(ui, |ui| add(ui));
     };
 
-    egui::SidePanel::left("sidebar").exact_width(226.0).resizable(false).show(ctx, |ui| {
+    egui::SidePanel::left("sidebar")
+        .frame(egui::Frame::none()
+            .fill(if app.dark_mode {
+                egui::Color32::from_rgba_unmultiplied(28, 34, 46, 242)
+            } else {
+                egui::Color32::from_rgba_unmultiplied(244, 248, 253, 242)
+            })
+            .stroke(egui::Stroke::new(1.0, glass_border)))
+        .exact_width(226.0).resizable(false).show(ctx, |ui| {
         ui.add_space(20.0);
         ui.horizontal(|ui| {
             ui.add_space(12.0);
@@ -236,7 +276,15 @@ fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
         });
     });
 
-    egui::TopBottomPanel::bottom("status").exact_height(42.0).show(ctx, |ui| {
+    egui::TopBottomPanel::bottom("status")
+        .frame(egui::Frame::none()
+            .fill(if app.dark_mode {
+                egui::Color32::from_rgba_unmultiplied(30, 37, 49, 238)
+            } else {
+                egui::Color32::from_rgba_unmultiplied(246, 249, 253, 238)
+            })
+            .stroke(egui::Stroke::new(1.0, glass_border)))
+        .exact_height(42.0).show(ctx, |ui| {
         ui.horizontal_centered(|ui| {
             ui.add_space(12.0);
             ui.label(egui::RichText::new("●").color(egui::Color32::from_rgb(65, 190, 120)));
@@ -251,7 +299,13 @@ fn draw_ui(app: &mut StudioApp, ctx: &egui::Context) {
         });
     });
 
-    egui::CentralPanel::default().show(ctx, |ui| {
+    egui::CentralPanel::default()
+        .frame(egui::Frame::none().fill(if app.dark_mode {
+            egui::Color32::from_rgb(20, 24, 32)
+        } else {
+            egui::Color32::from_rgb(238, 243, 249)
+        }))
+        .show(ctx, |ui| {
         ui.add_space(14.0);
         let (title, subtitle) = match app.page {
             0 => ("Welcome to ScrcpyStudio", "Your Android devices, connected and ready."),
