@@ -1,0 +1,35 @@
+name: Windows UI build check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rust/**"
+      - ".github/workflows/windows-ui-check.yml"
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".github/workflows/windows-ui-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile ScrcpyStudio (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Check Rust sources
+        run: cargo check --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Build optimized GUI
+        run: cargo build --release --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc
