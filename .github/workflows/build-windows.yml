@@ -90,7 +90,7 @@ jobs:
           overwrite_files: true
           make_latest: true
 
-      - name: Keep newest three releases and clean older tags/artifacts
+      - name: Remove ZIP assets from older releases and clean build artifacts
         if: github.ref == 'refs/heads/main' && matrix.os == 'windows-latest'
         shell: pwsh
         env:
@@ -100,11 +100,10 @@ jobs:
           $repo = $env:GITHUB_REPOSITORY
           $releases = @(gh api --paginate "repos/$repo/releases?per_page=100" | ConvertFrom-Json)
           $sorted = @($releases | Sort-Object { [datetime]$_.published_at } -Descending)
-          foreach ($release in @($sorted | Select-Object -Skip 3)) {
-            Write-Host "Removing old release $($release.tag_name)"
-            gh api --method DELETE "repos/$repo/releases/$($release.id)"
-            if ($release.tag_name -match '^v') {
-              gh api --method DELETE "repos/$repo/git/refs/tags/$($release.tag_name)"
+          foreach ($release in @($sorted | Select-Object -Skip 1)) {
+            foreach ($asset in @($release.assets | Where-Object { $_.name -eq 'ScrcpyStudio-win-x64.zip' })) {
+              Write-Host "Removing old ZIP asset from $($release.tag_name); keeping the release and tag"
+              gh api --method DELETE "repos/$repo/releases/assets/$($asset.id)"
             }
           }
           $artifactIds = gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[].id'
