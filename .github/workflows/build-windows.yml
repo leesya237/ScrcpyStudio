@@ -22,8 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Build against two generations of Windows-hosted MSVC toolchains.
-        os: [windows-2022, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
@@ -80,7 +79,7 @@ jobs:
             - Runtime stored in %LOCALAPPDATA%\\ScrcpyStudio\\runtime.
 
             ### Windows compatibility
-            Built for **64-bit Windows 10 version 22H2 and Windows 11**. CI compiles on two Windows runner generations. Individual PC, driver, GPU and Android-device combinations are not all physically tested.
+            Built for **64-bit Windows 10 version 22H2 and Windows 11**. CI compiles on a current Windows runner. Individual PC, driver, GPU and Android-device combinations are not all physically tested.
 
             ### Install
             1. Download ScrcpyStudio-win-x64.zip below.
@@ -88,26 +87,6 @@ jobs:
             3. Allow internet access on first launch so the verified scrcpy runtime can be installed.
 
             ScrcpyStudio provides the GUI and process management; mirroring is performed by the official scrcpy project.
-          files: ScrcpyStudio-win-x64.zip
-          overwrite_files: true
-          make_latest: true
-
-      - name: Publish public download mirror
-        if: github.ref == 'refs/heads/main' && matrix.os == 'windows-latest'
-        uses: softprops/action-gh-release@v2
-        with:
-          repository: leesya237/ScrcpyStudio-Website
-          token: ${{ secrets.WEBSITE_REPO_TOKEN }}
-          tag_name: v3.0.${{ github.run_number }}
-          name: ScrcpyStudio v3.0.${{ github.run_number }} · Windows x64
-          body: |
-            ## ScrcpyStudio — Windows x64 download
-
-            Public download mirror for ScrcpyStudio.
-            The application source code remains in a separate private repository.
-
-            Built for 64-bit Windows 10 version 22H2 and Windows 11.
-            Extract the ZIP and run ScrcpyStudio.exe. On first launch, the app can install the official scrcpy runtime.
           files: ScrcpyStudio-win-x64.zip
           overwrite_files: true
           make_latest: true
