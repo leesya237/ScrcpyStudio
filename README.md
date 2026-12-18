@@ -1,57 +1,157 @@
+<div align="center">
+
 # ScrcpyStudio
 
-A lightweight Windows desktop control center for Android screen mirroring. The interface is written in Rust with egui; device discovery, Android connectivity, video, and audio are handled by the official [scrcpy](https://github.com/Genymobile/scrcpy) and ADB tools.
+**A clean, lightweight Windows control center for Android screen mirroring.**
 
-## Features
+Built with Rust + egui. Powered by the official scrcpy and Android Debug Bridge tools.
 
-- Fluent-inspired dark/light desktop interface
-- USB device discovery and ADB wireless device discovery
-- Wireless ADB connect and Android wireless pairing
-- Configurable bitrate, frame rate, maximum resolution, and video codec
-- Stay-awake, turn-screen-off, and audio forwarding options
-- Automatic device refresh and live session status
-- Stops the scrcpy process owned by the app when the session is stopped or the GUI exits
+[![Windows 10](https://img.shields.io/badge/Windows-10%2022H2-0078D4?logo=windows11&logoColor=white)](#compatibility)
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?logo=windows11&logoColor=white)](#compatibility)
+[![Rust](https://img.shields.io/badge/Built%20with-Rust-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![License](https://img.shields.io/badge/License-See%20upstream%20notices-lightgrey)](#third-party-components)
 
-The scrcpy mirroring window remains a separate official scrcpy window. ScrcpyStudio does not reimplement the mirroring engine or terminate the shared ADB server on exit.
+[**Download latest release**](https://github.com/leesya237/ScrcpyStudio/releases/latest) · [Report a problem](https://github.com/leesya237/ScrcpyStudio/issues) · [View source](https://github.com/leesya237/ScrcpyStudio)
 
-## Download
+</div>
 
-Download the latest **ScrcpyStudio-win-x64.zip** from the [GitHub Releases](https://github.com/leesya237/ScrcpyStudio/releases) page, extract it, and run `ScrcpyStudio.exe`.
+---
 
-On first launch, the app downloads the official scrcpy 5.1 Windows x64 archive, verifies its SHA-256, and extracts the runtime to:
+## Explore
 
-`%LOCALAPPDATA%\ScrcpyStudio\runtime`
+- [What it does](#what-it-does)
+- [Highlights](#highlights)
+- [Download and install](#download-and-install)
+- [Windows compatibility](#compatibility)
+- [Connect an Android device](#connect-an-android-device)
+- [Build from source](#build-from-source)
+- [Troubleshooting](#troubleshooting)
+- [Third-party components](#third-party-components)
 
-The release ZIP contains the GUI executable only; the official scrcpy runtime is downloaded separately. Internet access is required for first-run setup.
+## What it does
 
-## Build locally
+ScrcpyStudio gives the official scrcpy engine a desktop GUI. It discovers Android devices, helps connect over USB or wireless ADB, and starts mirroring with your selected quality settings.
 
-Requirements: Windows 10/11 x64 and the stable Rust toolchain with the MSVC target.
+> **The mirroring engine is scrcpy.** ScrcpyStudio does not replace or reimplement scrcpy; it manages the desktop workflow around the official tools.
+
+## Highlights
+
+| Area | Included |
+| --- | --- |
+| Desktop UI | Fluent-inspired layout with dark and light themes |
+| Device discovery | USB and wireless ADB device scanning |
+| Wireless setup | Pairing and connecting through Android Wireless debugging |
+| Mirroring | Official scrcpy process with selectable bitrate, FPS, resolution and codec |
+| Session options | Stay-awake, turn-screen-off and audio forwarding controls |
+| Runtime | First-run download with SHA-256 verification |
+| Cleanup | ScrcpyStudio stops the scrcpy process it launched when the app exits |
+
+## Download and install
+
+1. Open [**Latest Releases**](https://github.com/leesya237/ScrcpyStudio/releases/latest).
+2. Download **ScrcpyStudio-win-x64.zip**.
+3. Extract the ZIP to a folder you can write to.
+4. Run **ScrcpyStudio.exe**.
+
+On first launch, ScrcpyStudio downloads the official **scrcpy 5.1 Windows x64** runtime, verifies its SHA-256 checksum, and extracts it to:
+
+```text
+%LOCALAPPDATA%\ScrcpyStudio\runtime
+```
+
+The release ZIP contains the ScrcpyStudio GUI executable; scrcpy and ADB are retrieved from the official upstream release at first launch. An internet connection is therefore required for initial runtime setup. Subsequent launches use the verified local runtime.
+
+## Compatibility
+
+**Supported target: 64-bit Windows 10, version 22H2, and Windows 11.**
+
+- The app is built for the `x86_64-pc-windows-msvc` target.
+- Windows 10 versions earlier than 22H2 are not part of the supported baseline.
+- Windows on ARM is not currently a native target; this package is x64.
+- Actual mirroring also depends on a working USB or network connection, Android debugging authorization, and device/Android compatibility with upstream scrcpy.
+- GitHub Actions verifies Windows compilation on its Windows runner images. This is a build check, not a claim that every PC, driver, GPU, or Android device has been physically tested.
+
+## Connect an Android device
+
+### USB
+
+1. Enable **Developer options** and **USB debugging** on the Android device.
+2. Connect the device to the PC with a data-capable USB cable.
+3. Accept the Android debugging authorization prompt.
+4. Open the **Devices** page and refresh the device list.
+
+### Wireless debugging
+
+1. Connect the phone and PC to a network that allows them to communicate.
+2. Enable **Wireless debugging** in Android Developer options.
+3. Use Android's **Pair device with pairing code** screen.
+4. Enter the pairing address and code in ScrcpyStudio.
+5. Connect using the separate connection address shown by Android, then start mirroring.
+
+Menu labels can differ between Android manufacturers and versions.
+
+## Build from source
+
+### Requirements
+
+- Windows 10 22H2 or Windows 11 x64
+- Stable Rust toolchain
+- Visual Studio Build Tools with the MSVC C++ build tools and Windows SDK
+
+### Build
 
 ```powershell
 rustup target add x86_64-pc-windows-msvc
 cargo build --release --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc
 ```
 
-The executable is created at:
+The executable is generated at:
 
-`rust\target\x86_64-pc-windows-msvc\release\scrcpy-studio.exe`
+```text
+rust\target\x86_64-pc-windows-msvc\release\scrcpy-studio.exe
+```
 
-## Device setup
+## Troubleshooting
 
-- **USB:** Enable Developer options and USB debugging, connect the phone, and accept its debugging authorization prompt.
-- **Wireless:** Enable Wireless debugging. Use the app's pairing section with Android's pairing address and pairing code, then connect using the separate connect address shown by Android.
+<details>
+<summary><strong>The app cannot download the scrcpy runtime</strong></summary>
 
-## Sandboxie Plus testing
+Check that the PC can access GitHub Releases and that security software or a managed network is not blocking the download. The app verifies the archive checksum before extracting it.
+</details>
 
-1. Extract the release ZIP.
-2. Launch `ScrcpyStudio.exe` inside a test sandbox.
-3. Allow the sandboxed app to access the network and write to its sandboxed LocalAppData location for first-run runtime setup.
-4. USB debugging, wireless ADB, mDNS discovery, and child-process creation may be restricted by sandbox policy. If a test fails, review the specific Sandboxie access rule rather than disabling protections globally.
-5. Close ScrcpyStudio to end its owned scrcpy process, then discard the sandbox when finished.
+<details>
+<summary><strong>No Android device appears</strong></summary>
 
-Sandboxie compatibility depends on the sandbox's configured network, file, USB, and child-process permissions. It is not claimed to work under every restrictive sandbox profile.
+For USB, check the cable, USB debugging setting, device authorization prompt and Windows USB/ADB driver. For wireless, check that Wireless debugging is enabled and that both devices can communicate over the network.
+</details>
+
+<details>
+<summary><strong>The device is listed as unauthorized or offline</strong></summary>
+
+Unlock the phone and accept its debugging authorization prompt. If needed, reconnect the device and refresh the list.
+</details>
+
+<details>
+<summary><strong>Mirroring does not start</strong></summary>
+
+Confirm that the device is online and authorized. Check the app status and make sure the official scrcpy runtime completed setup. Some device features depend on Android version and manufacturer implementation.
+</details>
 
 ## Third-party components
 
-Scrcpy and Android Debug Bridge (ADB) are third-party components distributed by their respective upstream projects. Review the [scrcpy license](https://github.com/Genymobile/scrcpy/blob/master/LICENSE) and upstream notices before redistribution.
+ScrcpyStudio uses third-party software maintained by their respective projects:
+
+- [scrcpy](https://github.com/Genymobile/scrcpy) — Android screen mirroring
+- [Android Debug Bridge (ADB)](https://developer.android.com/tools/adb) — Android device communication
+
+Please review upstream licenses and notices before redistributing third-party components. ScrcpyStudio's runtime is downloaded from the official scrcpy release source and is not bundled into the GUI ZIP.
+
+---
+
+<div align="center">
+
+Made for a simpler Android mirroring workflow on Windows.
+
+[Back to top](#scrcpystudio)
+
+</div>
