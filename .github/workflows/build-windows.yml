@@ -6,7 +6,6 @@ on:
     paths:
       - 'rust/**'
       - 'README.md'
-      - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
 concurrency:
